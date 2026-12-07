@@ -1,5 +1,21 @@
 # To do Checklist
 
+## 12. November 2026 — Linux-Build erstmals grün; Voraussetzungen für den 0.1.2-Publish
+- Erledigt: Cargo.lock v4→v3 (MSRV 1.75 kann v4 nicht parsen), verloren gegangenen
+  `ddc_mgr`-Bin restauriert, Linux-Seite von df_ddc/df_displmgr_info/df_displmgr
+  erstmals zum Kompilieren gebracht, ci.yml-Trigger main→master + Linux-Systemdeps,
+  KDE/udev-Backend als Linux-Default. Details: CHANGELOG [Unreleased].
+- [ ] **P0: CARGO_REGISTRY_TOKEN als GitHub-Secret setzen** (`gh secret set
+      -R piot5/displaymanager CARGO_REGISTRY_TOKEN`) — das Secret existiert NICHT,
+      deshalb würde publish.yml selbst mit Tag-Push scheitern. Danach Tag `vX.Y.Z`
+      pushen → Reihenfolge df_core → df_displmgr_info → df_ddc → df_displmgr → CLI.
+- [ ] **P0: wlr- und drm-Backends gegen die echten APIs neu schreiben**
+      (`crates/df_displmgr/wip/`; 66+ Compile-Fehler gegen wayland-client 0.31 /
+      drm 0.12: WEnum-Wrapper, echte Transform-Varianten, ResourceHandles-Design,
+      Dispatch-Signaturen). Auf einer echten Linux-Maschine entwickeln (Ryzen-PC),
+      nicht im Phone-proot; danach LinuxBackendVariant/LinuxTopology wieder erweitern.
+- [ ] `.clinerules/history.md` nach dem Publish-Kandidaten-Review aktualisieren.
+
 ## Abgeschlossen 26. September 2026 — Code-Qualität & Tooling
       → Suite 44s → 22s und nicht mehr flaky (Build-Lock-Kontention)
       FFI 12, Doku 9, CI 9, Hygiene 4) — CI-Punkte nur lokal verifiziert, kein GitHub-Lauf

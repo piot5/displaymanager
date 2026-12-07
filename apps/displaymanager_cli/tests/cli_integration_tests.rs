@@ -32,6 +32,33 @@ fn run_cli(args: &[&str]) -> (bool, String, String) {
     (success, stdout, stderr)
 }
 
+/// Helper: run the CLI with a specific working directory.
+///
+/// File-producing tests (`list --scan`, `--output`) must not share the
+/// process CWD: cargo runs tests in parallel, and two tests writing or
+/// cleaning up the same `edid_dump.txt` race with each other.
+fn run_cli_in(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
+    let output = Command::new(CLI_BIN)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("failed to execute cli");
+    let success = output.status.success();
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    (success, stdout, stderr)
+}
+
+/// Fresh, test-private scratch directory for file-producing CLI tests.
+fn scratch_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dm_cli_test_{}_{}", std::process::id(), tag));
+    // Remove leftovers from previous runs so assertions cannot pass on
+    // stale files.
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
 // ── Help output tests ──
 
 #[test]
@@ -75,30 +102,31 @@ fn test_list_default() {
 
 #[test]
 fn test_list_with_scan() {
-    let (ok, _out, _err) = run_cli(&["list", "--scan"]);
+    let dir = scratch_dir("list_with_scan");
+    let (ok, _out, _err) = run_cli_in(&dir, &["list", "--scan"]);
     assert!(ok, "CLI list --scan should exit successfully");
-    // --scan writes edid_dump.txt; stdout may or may not contain the report
-    // The important thing is that it exits successfully
-    let dump_exists = std::path::Path::new("edid_dump.txt").exists();
+    // --scan writes edid_dump.txt into the child's working directory;
+    // stdout may or may not contain the report.
+    let dump_exists = dir.join("edid_dump.txt").exists();
     assert!(dump_exists, "EDID dump file should exist after --scan");
     // Clean up
-    let _ = std::fs::remove_file("edid_dump.txt");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn test_list_with_output() {
+    let dir = scratch_dir("list_with_output");
     let json_path = "test_scan_output.json";
-    let (ok, _out, _err) = run_cli(&["list", "--scan", "--output", json_path]);
+    let (ok, _out, _err) = run_cli_in(&dir, &["list", "--scan", "--output", json_path]);
     assert!(
         ok,
         "CLI list --scan --output <file> should exit successfully"
     );
-    // Should have created the JSON file
-    let json_exists = std::path::Path::new(json_path).exists();
+    // Should have created the JSON file in the child's working directory
+    let json_exists = dir.join(json_path).exists();
     assert!(json_exists, "JSON scan output file should exist");
     // Clean up
-    let _ = std::fs::remove_file(json_path);
-    let _ = std::fs::remove_file("edid_dump.txt");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ── Info tests ──

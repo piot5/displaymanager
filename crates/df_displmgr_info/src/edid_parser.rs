@@ -210,42 +210,39 @@ impl EdidParser {
                                     audio_caps.short_audio_descriptors.push(codec_str);
                                 }
                             }
-                            7 => {
-                                // CEA Extended Tag blocks (e.g. HDR Static Metadata)
-                                if !block_data.is_empty() && block_data[0] == 0x06 {
-                                    // Extended Tag 6: HDR Static Metadata Block
-                                    if block_data.len() >= 3 {
-                                        let eotf_byte = block_data[1];
-                                        hdr_caps.supports_sdr_eotf = (eotf_byte & 0x01) != 0;
-                                        hdr_caps.supports_hdr_traditional = (eotf_byte & 0x02) != 0;
-                                        hdr_caps.supports_smpte_st2084 = (eotf_byte & 0x04) != 0; // HDR10
-                                        hdr_caps.supports_hlg = (eotf_byte & 0x08) != 0;
-                                        // Hybrid Log-Gamma
+                            7 if !block_data.is_empty() && block_data[0] == 0x06 => {
+                                // CEA Extended Tag 6: HDR Static Metadata Block
+                                if block_data.len() >= 3 {
+                                    let eotf_byte = block_data[1];
+                                    hdr_caps.supports_sdr_eotf = (eotf_byte & 0x01) != 0;
+                                    hdr_caps.supports_hdr_traditional = (eotf_byte & 0x02) != 0;
+                                    hdr_caps.supports_smpte_st2084 = (eotf_byte & 0x04) != 0; // HDR10
+                                    hdr_caps.supports_hlg = (eotf_byte & 0x08) != 0;
+                                    // Hybrid Log-Gamma
+                                }
+                                if block_data.len() >= 3 {
+                                    let max_lum = block_data[2];
+                                    if max_lum > 0 {
+                                        // Formula per VESA spec: 100 * 2^(max_lum / 32)
+                                        hdr_caps.max_luminance_cd_m2 =
+                                            Some(100.0 * f32::powf(2.0, max_lum as f32 / 32.0));
                                     }
-                                    if block_data.len() >= 3 {
-                                        let max_lum = block_data[2];
-                                        if max_lum > 0 {
-                                            // Formula per VESA spec: 100 * 2^(max_lum / 32)
-                                            hdr_caps.max_luminance_cd_m2 =
-                                                Some(100.0 * f32::powf(2.0, max_lum as f32 / 32.0));
-                                        }
+                                }
+                                if block_data.len() >= 4 {
+                                    let max_fa = block_data[3];
+                                    if max_fa > 0 {
+                                        hdr_caps.max_frame_average_luminance_cd_m2 =
+                                            Some(100.0 * f32::powf(2.0, max_fa as f32 / 32.0));
                                     }
-                                    if block_data.len() >= 4 {
-                                        let max_fa = block_data[3];
-                                        if max_fa > 0 {
-                                            hdr_caps.max_frame_average_luminance_cd_m2 =
-                                                Some(100.0 * f32::powf(2.0, max_fa as f32 / 32.0));
-                                        }
-                                    }
-                                    if block_data.len() >= 5 {
-                                        let min_lum = block_data[4];
-                                        if min_lum > 0 {
-                                            hdr_caps.min_luminance_cd_m2 = Some(
-                                                hdr_caps.max_luminance_cd_m2.unwrap_or(400.0)
-                                                    * f32::powf(min_lum as f32 / 255.0, 2.0)
-                                                    / 100.0,
-                                            );
-                                        }
+                                }
+                                if block_data.len() >= 5 {
+                                    let min_lum = block_data[4];
+                                    if min_lum > 0 {
+                                        hdr_caps.min_luminance_cd_m2 = Some(
+                                            hdr_caps.max_luminance_cd_m2.unwrap_or(400.0)
+                                                * f32::powf(min_lum as f32 / 255.0, 2.0)
+                                                / 100.0,
+                                        );
                                     }
                                 }
                             }

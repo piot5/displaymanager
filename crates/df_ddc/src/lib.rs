@@ -122,21 +122,25 @@ fn collect_i2c_paths() -> Vec<(String, String)> {
     }
 }
 
-/// Probes I2C buses in parallel, returning DDC/CI-capable monitors.
-/// An optional progress bar can be passed for visual feedback.
+/// Probes I2C buses in parallel (via `rayon`), returning DDC/CI-capable monitors.
+///
+/// The optional `on_probe` callback is invoked once per bus right before
+/// probing; [`list_monitors_with_progress`] uses it to drive the progress
+/// bar. Keeping the callback abstract avoids a hard dependency on the
+/// optional `indicatif` crate when building with default features.
 #[cfg(target_os = "linux")]
 fn probe_i2c_buses(
     i2c_paths: &[(String, String)],
-    progress: Option<&indicatif::ProgressBar>,
+    on_probe: Option<&(dyn Fn() + Send + Sync)>,
 ) -> Vec<DisplayDevice> {
     use crate::ddc_backends::ddc_linux::LinuxBackend;
     use crate::ddc_trait::DdcControl;
 
     i2c_paths
-        .iter()
+        .par_iter()
         .filter_map(|(file_name, path)| {
-            if let Some(pb) = progress {
-                pb.inc(1);
+            if let Some(report) = on_probe {
+                report();
             }
 
             let backend = LinuxBackend::new(path.clone());
@@ -180,7 +184,7 @@ pub fn list_monitors_with_progress() -> Vec<DisplayDevice> {
         .progress_chars("##-"),
     );
 
-    let probed_devices = probe_i2c_buses(&i2c_paths, Some(&pb));
+    let probed_devices = probe_i2c_buses(&i2c_paths, Some(&|| pb.inc(1)));
     pb.finish_with_message("DDC/CI enumeration complete");
     probed_devices
 }

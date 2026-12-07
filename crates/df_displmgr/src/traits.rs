@@ -181,8 +181,7 @@ pub trait OutputEditable {
 /// | Platform | Struct | Backend |
 /// |----------|--------|---------|
 /// | Windows  | [`WinDisplayManager`](crate::backends::windows::WinDisplayManager) | CCD + GDI |
-/// | Linux    | [`WlrTopology`](crate::backends::linux::WlrTopology) | Wayland/wlroots |
-/// | Linux    | [`DrmTopology`](crate::backends::linux::displmgr_drm::DrmTopology) | DRM/KMS |
+/// | Linux    | `KdeTopology`, `UdevTopology` — Wayland/wlroots + DRM/KMS backends are being reworked, see `crates/df_displmgr/wip/` | KDE, sysfs |
 /// | Linux    | [`KdeTopology`](crate::backends::linux::displmgr_kde::KdeTopology) | KDE Spectacle/kscreen |
 /// | Linux    | [`UdevTopology`](crate::backends::linux::displmgr_udev::UdevTopology) | udev/udevadm |
 ///

@@ -9,6 +9,7 @@ use crate::error::DisplayManagerError;
 #[cfg(test)]
 mod linux_backend_tests {
     use super::*;
+    use crate::ddc_trait::DdcControl;
 
     /// Tests that LinuxBackend::open_device returns appropriate errors for invalid paths
     #[test]
@@ -77,7 +78,7 @@ mod linux_backend_checksum_tests {
     fn test_calculate_checksum_single_byte() {
         let backend = LinuxBackend::new("/dev/test".to_string());
         let checksum = backend.calculate_checksum(&[0x55]);
-        // 0x55 + 0xAA = 0xFF -> wraps to 0x00 mod 256
-        assert_eq!(checksum, 0xAA);
+        // 0x55 + 0xAB = 0x100 -> wraps to 0x00 mod 256
+        assert_eq!(checksum, 0xAB);
     }
 }

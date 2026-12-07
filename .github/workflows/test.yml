@@ -29,6 +29,12 @@ jobs:
         with:
           key: ${{ matrix.os }}-${{ matrix.rust }}
 
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libwayland-dev
+
       - name: Build (all targets)
         run: cargo build --workspace --all-targets
 

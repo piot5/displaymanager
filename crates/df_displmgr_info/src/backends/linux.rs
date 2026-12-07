@@ -79,9 +79,9 @@ fn enumerate_linux_monitors() -> Result<Vec<MonitorDetails>, EdidError> {
         }
     }
 
-    if results.is_empty() {
-        Err(EdidError::NotFound)
-    } else {
-        Ok(results)
-    }
+    // An empty result is not an error: headless systems (CI runners,
+    // servers without displays) simply have no monitors. This mirrors the
+    // Windows backend, which also returns an empty vector, and lets callers
+    // report "No monitors detected" / "not found" instead of a scan failure.
+    Ok(results)
 }

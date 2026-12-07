@@ -1,11 +1,12 @@
 use crate::edid_trait::EdidControl;
 use crate::error::EdidError;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Accessing EDID via /sys/class/drm/. This is the preferred Linux method.
 pub struct LinuxSysfsBackend {
-    pub connector_hint: Option<String>, // e.g., "card0-HDMI-A-1"
+    /// Connector name hint like `card0-HDMI-A-1` for targeted sysfs probes.
+    pub connector_hint: Option<String>,
 }
 
 impl EdidControl for LinuxSysfsBackend {

@@ -100,7 +100,7 @@ macro_rules! find_udev_output {
             .outputs
             .iter_mut()
             .find(|o| o.id == target_id)
-            .ok_or_else(|| DisplayManagerError::MonitorNotFound(target_id))
+            .ok_or_else(|| DisplayManagerError::MonitorNotFound(target_id.0))
     }};
 }
 
@@ -214,7 +214,7 @@ impl<'a> OutputEditable for UdevOutputEditor<'a> {
             .outputs
             .iter()
             .find(|o| o.id == *source_id)
-            .ok_or_else(|| DisplayManagerError::MonitorNotFound(source_id.clone()))?
+            .ok_or_else(|| DisplayManagerError::MonitorNotFound(source_id.to_string()))?
             .clone();
 
         let dest = find_udev_output!(self)?;
@@ -307,7 +307,7 @@ fn enumerate_drm_connectors() -> Result<Vec<String>, DisplayManagerError> {
 fn query_udev_outputs() -> Result<Vec<UdevOutputState>, DisplayManagerError> {
     let connector_names = enumerate_drm_connectors()?;
 
-    let mut outputs = Vec::new();
+    let mut outputs: Vec<UdevOutputState> = Vec::new();
 
     for name in connector_names {
         let state = UdevOutputState {
@@ -386,7 +386,7 @@ impl UniversalTopology for UdevTopology {
         id: &DisplayId,
     ) -> Result<Box<dyn OutputEditable + '_>, DisplayManagerError> {
         if !self.outputs.iter().any(|o| o.id == *id) {
-            return Err(DisplayManagerError::MonitorNotFound(id.clone()));
+            return Err(DisplayManagerError::MonitorNotFound(id.to_string()));
         }
         Ok(Box::new(UdevOutputEditor {
             topology: self,

@@ -1,14 +1,17 @@
 //! Linux display management backends.
 //!
-//! Provides four distinct backends for Linux display management, each
-//! implementing the [`UniversalTopology`] and [`OutputEditable`] traits:
+//! Provides the two functional Linux backends, each implementing the
+//! [`UniversalTopology`] and [`OutputEditable`] traits:
 //!
 //! | Backend | Enum Variant | Environment | Description |
 //! |---------|-------------|-------------|-------------|
-//! | Wayland/wlroots | [`WlrTopology`](displmgr_wlr::WlrTopology) | Wayland compositor | Uses `zwlr-output-management-v1` |
-//! | DRM/KMS | [`DrmTopology`](displmgr_drm::DrmTopology) | Bare metal / X11 | Direct kernel mode-setting |
 //! | KDE Plasma | [`KdeTopology`](displmgr_kde::KdeTopology) | KDE Plasma 5+ | D-Bus via KScreen |
 //! | udev/sysfs | [`UdevTopology`](displmgr_udev::UdevTopology) | Any Linux | sysfs enumeration |
+//!
+//! The wlroots/Wayland and DRM/KMS backends are being reworked against the
+//! real `wayland-client` and `drm` crate APIs; their previous incarnations
+//! predate any Linux compilation and live in `crates/df_displmgr/wip/` until
+//! they compile again.
 //!
 //! ## Backend Selection
 //!
@@ -23,20 +26,8 @@
 //! let mut topo = LinuxTopology::acquire().unwrap();
 //!
 //! // Or force a specific backend:
-//! let mut topo = LinuxTopology::with_backend(LinuxBackendVariant::Wlr).unwrap();
+//! let mut topo = LinuxTopology::with_backend(LinuxBackendVariant::Kde).unwrap();
 //! ```
-//!
-//! ## Safety
-//!
-//! The DRM and Wayland backends use `unsafe` for kernel ioctl and protocol
-//! FFI calls. Every unsafe block is annotated with a SAFETY comment.
-//!
-//! ## Feature Parity
-//!
-//! All four backends provide the same [`UniversalTopology`] interface.
-//! Features that require compositor cooperation (e.g., HDR via
-//! `color-management-v1`) return [`DisplayManagerError::UnsupportedFeature`]
-//! on backends that cannot support them.
 
 use async_trait::async_trait;
 use std::fmt;
@@ -44,20 +35,6 @@ use std::fmt;
 use crate::error::DisplayManagerError;
 use crate::traits::{OutputEditable, UniversalTopology};
 use crate::types::{DisplayId, OutputState};
-
-/// Full Wayland/wlroots implementation using the zwlr-output-management-v1 protocol.
-///
-/// Contains the production-grade event-loop-based topology with
-/// color-management support. This is the canonical Linux backend with
-/// real Wayland connection and output enumeration.
-pub mod displmgr_wlr;
-
-/// DRM/KMS backend for X11 and bare-metal Linux environments (no compositor).
-///
-/// Uses Atomic KMS for flicker-free, synchronised updates. Provides direct
-/// kernel-level display control without compositor intermediation. Performs
-/// real hardware probing via DRM ioctls.
-pub mod displmgr_drm;
 
 /// KDE Plasma / KScreen backend for display management.
 ///
@@ -78,10 +55,6 @@ pub mod displmgr_udev;
 /// Identifies which Linux display backend to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxBackendVariant {
-    /// Wayland/wlroots protocol (`zwlr-output-management-v1`).
-    Wlr,
-    /// Direct DRM/KMS atomic mode-setting.
-    Drm,
     /// KDE Plasma D-Bus (KScreen).
     Kde,
     /// udev/sysfs enumeration.
@@ -92,19 +65,13 @@ impl LinuxBackendVariant {
     /// Detects the best available backend for the current environment.
     ///
     /// Priority order:
-    /// 1. `WAYLAND_DISPLAY` set → `Wlr`
-    /// 2. `KDE_FULL_SESSION` set → `Kde`
-    /// 3. `/sys/class/drm/` exists → `Udev`
-    /// 4. Fallback → `Drm`
+    /// 1. KDE/KScreen session detected → `Kde`
+    /// 2. Fallback → `Udev`
     pub fn detect() -> Self {
-        if std::env::var("WAYLAND_DISPLAY").is_ok() {
-            Self::Wlr
-        } else if std::env::var("KDE_FULL_SESSION").is_ok() {
+        if displmgr_kde::is_kscreen_available() {
             Self::Kde
-        } else if std::path::Path::new("/sys/class/drm/").exists() {
-            Self::Udev
         } else {
-            Self::Drm
+            Self::Udev
         }
     }
 }
@@ -115,15 +82,11 @@ impl LinuxBackendVariant {
 
 /// Runtime-selectable Linux display topology.
 ///
-/// Wraps one of the four Linux backends and delegates all trait methods
+/// Wraps one of the Linux backends and delegates all trait methods
 /// to the active backend. Use [`LinuxTopology::acquire()`] for automatic
 /// detection, or [`LinuxTopology::with_backend()`] to force a specific
 /// backend.
 pub enum LinuxTopology {
-    /// Wayland/wlroots backend.
-    Wlr(displmgr_wlr::WlrTopology),
-    /// DRM/KMS backend.
-    Drm(displmgr_drm::DrmTopology),
     /// KDE Plasma backend.
     Kde(displmgr_kde::KdeTopology),
     /// udev/sysfs backend.
@@ -140,14 +103,6 @@ impl LinuxTopology {
     /// Acquires the topology using a specific backend variant.
     pub fn with_backend(variant: LinuxBackendVariant) -> Result<Self, DisplayManagerError> {
         match variant {
-            LinuxBackendVariant::Wlr => {
-                let inner = displmgr_wlr::WlrTopology::acquire()?;
-                Ok(Self::Wlr(inner))
-            }
-            LinuxBackendVariant::Drm => {
-                let inner = displmgr_drm::DrmTopology::acquire()?;
-                Ok(Self::Drm(inner))
-            }
             LinuxBackendVariant::Kde => {
                 let inner = displmgr_kde::KdeTopology::acquire()?;
                 Ok(Self::Kde(inner))
@@ -162,8 +117,6 @@ impl LinuxTopology {
     /// Returns the currently active backend variant.
     pub fn variant(&self) -> LinuxBackendVariant {
         match self {
-            Self::Wlr(_) => LinuxBackendVariant::Wlr,
-            Self::Drm(_) => LinuxBackendVariant::Drm,
             Self::Kde(_) => LinuxBackendVariant::Kde,
             Self::Udev(_) => LinuxBackendVariant::Udev,
         }
@@ -173,10 +126,8 @@ impl LinuxTopology {
 impl fmt::Debug for LinuxTopology {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Wlr(inner) => f.debug_tuple("Wlr").field(inner).finish(),
-            Self::Drm(inner) => f.debug_tuple("Drm").field(inner).finish(),
-            Self::Kde(inner) => f.debug_tuple("Kde").field(inner).finish(),
-            Self::Udev(inner) => f.debug_tuple("Udev").field(inner).finish(),
+            Self::Kde(_) => f.debug_tuple("Kde").finish(),
+            Self::Udev(_) => f.debug_tuple("Udev").finish(),
         }
     }
 }
@@ -184,13 +135,11 @@ impl fmt::Debug for LinuxTopology {
 #[async_trait]
 impl UniversalTopology for LinuxTopology {
     fn acquire() -> Result<Self, DisplayManagerError> {
-        Self::acquire()
+        Self::with_backend(LinuxBackendVariant::detect())
     }
 
     fn get_outputs(&self) -> Vec<OutputState> {
         match self {
-            Self::Wlr(inner) => inner.get_outputs(),
-            Self::Drm(inner) => inner.get_outputs(),
             Self::Kde(inner) => inner.get_outputs(),
             Self::Udev(inner) => inner.get_outputs(),
         }
@@ -201,8 +150,6 @@ impl UniversalTopology for LinuxTopology {
         id: &DisplayId,
     ) -> Result<Box<dyn OutputEditable + '_>, DisplayManagerError> {
         match self {
-            Self::Wlr(inner) => inner.edit_output(id),
-            Self::Drm(inner) => inner.edit_output(id),
             Self::Kde(inner) => inner.edit_output(id),
             Self::Udev(inner) => inner.edit_output(id),
         }
@@ -210,12 +157,6 @@ impl UniversalTopology for LinuxTopology {
 
     fn set_persistence(&mut self, enabled: bool) -> &mut Self {
         match self {
-            Self::Wlr(inner) => {
-                inner.set_persistence(enabled);
-            }
-            Self::Drm(inner) => {
-                inner.set_persistence(enabled);
-            }
             Self::Kde(inner) => {
                 inner.set_persistence(enabled);
             }
@@ -228,8 +169,6 @@ impl UniversalTopology for LinuxTopology {
 
     async fn validate(&self) -> Result<(), DisplayManagerError> {
         match self {
-            Self::Wlr(inner) => inner.validate().await,
-            Self::Drm(inner) => inner.validate().await,
             Self::Kde(inner) => inner.validate().await,
             Self::Udev(inner) => inner.validate().await,
         }
@@ -237,8 +176,6 @@ impl UniversalTopology for LinuxTopology {
 
     async fn commit(&mut self) -> Result<(), DisplayManagerError> {
         match self {
-            Self::Wlr(inner) => inner.commit().await,
-            Self::Drm(inner) => inner.commit().await,
             Self::Kde(inner) => inner.commit().await,
             Self::Udev(inner) => inner.commit().await,
         }

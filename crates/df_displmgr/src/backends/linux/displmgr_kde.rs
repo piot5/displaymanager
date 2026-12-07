@@ -26,15 +26,11 @@ use crate::backends::overlap;
 use crate::error::DisplayManagerError;
 use crate::traits::{OutputEditable, UniversalTopology};
 use crate::types::{
-    AdapterId, ConnectorId, DisplayId, DisplayRotation, Extent2D, HdrMode, HdrState, OutputState,
-    Point2D, Rect,
+    DisplayId, DisplayRotation, Extent2D, HdrMode, HdrState, OutputState, Point2D, Rect,
 };
 
-// D-Bus interface names for KDE/KScreen
-const KWIN_DBUS_NAME: &str = "org.kde.KWin";
-const KWIN_DBUS_PATH: &str = "/KWin";
-const KSCREEN_BACKEND_NAME: &str = "org.kde.KScreen";
-const KSCREEN_BACKEND_PATH: &str = "/backend";
+// NOTE: D-Bus interface constants (org.kde.KWin / org.kde.KScreen) move
+// here once the zbus-based KScreen backend lands.
 
 /// Internal tracking state for a KDE display output.
 #[derive(Debug, Clone)]
@@ -108,7 +104,7 @@ macro_rules! find_kde_output {
             .outputs
             .iter_mut()
             .find(|o| o.id == target_id)
-            .ok_or_else(|| DisplayManagerError::MonitorNotFound(target_id))
+            .ok_or_else(|| DisplayManagerError::MonitorNotFound(target_id.0))
     }};
 }
 
@@ -224,7 +220,7 @@ impl<'a> OutputEditable for KdeOutputEditor<'a> {
             .outputs
             .iter()
             .find(|o| o.id == *source_id)
-            .ok_or_else(|| DisplayManagerError::MonitorNotFound(source_id.clone()))?
+            .ok_or_else(|| DisplayManagerError::MonitorNotFound(source_id.to_string()))?
             .clone();
 
         let dest = find_kde_output!(self)?;
@@ -271,8 +267,11 @@ impl<'a> OutputEditable for KdeOutputEditor<'a> {
 // KDE D-Bus helper functions
 // ---------------------------------------------------------------------------
 
-/// Checks if KDE KScreen service is available via D-Bus.
-fn is_kscreen_available() -> bool {
+/// Checks whether a KDE/KScreen session is present.
+///
+/// D-Bus name probing is future work; for now the session environment
+/// is inspected. Used by [`super::LinuxBackendVariant::detect`].
+pub(crate) fn is_kscreen_available() -> bool {
     // On Linux, check if KScreen service is running
     // This is a placeholder for the actual D-Bus name check
     std::env::var("KDE_FULL_SESSION").is_ok()
@@ -337,7 +336,7 @@ impl UniversalTopology for KdeTopology {
         id: &DisplayId,
     ) -> Result<Box<dyn OutputEditable + '_>, DisplayManagerError> {
         if !self.outputs.iter().any(|o| o.id == *id) {
-            return Err(DisplayManagerError::MonitorNotFound(id.clone()));
+            return Err(DisplayManagerError::MonitorNotFound(id.to_string()));
         }
         Ok(Box::new(KdeOutputEditor {
             topology: self,

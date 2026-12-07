@@ -5,10 +5,9 @@
 // - Activate/deactivate a single monitor
 // - Set position and resolution
 
-use df_displmgr::{
-    force_activate_by_monitor_name, force_all, DisplayId, Extent2D, NativeTopology, Point2D,
-    UniversalTopology,
-};
+#[cfg(target_os = "windows")]
+use df_displmgr::{force_activate_by_monitor_name, force_all};
+use df_displmgr::{DisplayId, Extent2D, NativeTopology, Point2D, UniversalTopology};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), df_displmgr::DisplayManagerError> {
@@ -36,13 +35,17 @@ async fn main() -> Result<(), df_displmgr::DisplayManagerError> {
         );
     }
 
-    // 2. force_all
-    println!("\n>>> 2. force_all() -- turn everything on:");
-    force_all()?;
-    println!("  [OK] All monitors activated");
+    // 2. force_all (Windows-only convenience API)
+    #[cfg(target_os = "windows")]
+    {
+        println!("\n>>> 2. force_all() -- turn everything on:");
+        force_all()?;
+        println!("  [OK] All monitors activated");
+    }
 
     // 3. Deactivate a single monitor
     println!("\n>>> 3. Deactivate monitor 'Artisr15.6Pro':");
+    #[cfg(target_os = "windows")]
     force_activate_by_monitor_name("Artisr15.6Pro")?; // make sure it is present first
     {
         let mut topo = NativeTopology::acquire()?;

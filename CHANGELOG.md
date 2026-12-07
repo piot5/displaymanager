@@ -16,6 +16,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Public accessor methods on `DisplayDevice` for encapsulated DDC operations
 
 ### Fixed
+- **The Linux build was broken end-to-end and had never been verified**:
+  `cargo check --workspace --all-targets` now compiles the whole workspace
+  on Linux for the first time (MSRV-incompatible lockfile, a missing bin
+  target and never-compiled Linux backends were stacked on top of each other,
+  masked because only Windows builds ever ran)
+- `Cargo.lock` was lock file format v4, which the declared MSRV Cargo 1.75
+  cannot parse (`lock file version 4 was found, ...`). Converted to v3
+  (one-line header change, content identical)
+- `crates/df_ddc/src/bin/ddc_mgr.rs` was declared as `[[bin]]` but never
+  committed, making every `cargo build --workspace --all-targets` fail at
+  target resolution (`can't find bin ddc_mgr at path ...`). Restored from
+  the pre-repo archive and ported to the canonical
+  `df_core::DisplayManagerError` and the encapsulated `DisplayDevice` API
+  (no `.inner` access)
+- `df_ddc` default-feature build: `probe_i2c_buses` referenced the optional
+  `indicatif` crate unconditionally (E0433). It now takes an abstract
+  progress callback (`Option<&(dyn Fn() + Send + Sync)>`), and parallel
+  probing via `rayon::par_iter` is restored (the `rayon::prelude` import
+  had been dead)
+- `df_ddc::ddc_linux`: module-scoped `#![allow(unsafe_code)]` for the
+  `i2c-dev` `libc::ioctl` calls (the crate-level `#![deny(unsafe_code)]`
+  made the module uncompilable), `Ok(mut file)` borrow fix, and
+  `LinuxBackend::open_device` is now `pub(crate)` so the retry tests can
+  exercise error paths
+- `df_displmgr_info`: `LinuxDdcBackend::detect_connector_bus_map` and
+  `query_hardware_stats` were called by `backends/linux.rs` but never
+  implemented on any branch. Both are now implemented on top of `ddcutil`:
+  connector↔bus matching by EDID against `/sys/class/drm/*/edid`, and
+  `getvcp`-based telemetry mapped into `DeepDdcStats`
+- `df_displmgr` DRM probing API: `DisplayManagerError<(...)>` was used as a
+  generic *return type* in `probe_drm_hardware`, `probe_all_drm_devices`
+  and `probe_single_drm_device` (E0107); the bodies already produced
+  `Ok`/`Err`, so the signatures are now
+  `Result<(...), DisplayManagerError>`
+- `MonitorNotFound(DisplayId)` vs `MonitorNotFound(String)` type mismatch in
+  the `find_{drm,kde,udev}_output!` macros and their direct call sites
+  (27 error sites, E0308)
+- `displmgr_udev`: `Vec::new()` needed an explicit `Vec<UdevOutputState>`
+  annotation (E0282)
+- `basic_topology_demo` example now compiles on Linux: the Windows-only
+  `force_*` re-exports are `#[cfg(target_os = "windows")]`-gated
+- CI: `ci.yml` triggered on `main`, which does not exist (default branch is
+  `master`), so lint/test/MSRV/coverage never ran on pushes; triggers are
+  now `[master, main]`. Linux runners now install `libdrm-dev` and
+  `libwayland-dev` wherever the workspace is built (lint, test matrix, MSRV,
+  coverage, and the scheduled `test.yml` matrix)
+- `df_displmgr_info` Linux enumerator returned `Err(EdidError::NotFound)`
+  when no monitors were found, so every CLI command on headless Linux
+  (CI runners, servers) failed with "Hardware scan failed". It now returns
+  an empty vector like the Windows backend; the CLI reports "No monitors
+  detected" and unknown-monitor commands correctly report "not found"
+- CLI integration tests: `test_list_with_scan` and `test_list_with_output`
+  raced over the shared `edid_dump.txt` in the process CWD (parallel test
+  execution). File-producing tests now run the binary in private scratch
+  directories under the system temp dir
 - Missing `DisplayDevice` struct in `df_ddc::ddc_trait` causing compilation error
 - EDID parser: null-byte stripping for monitor descriptor strings (EDID null-padding)
 - EDID parser tests: corrected byte values for video interface digital/analog test cases
@@ -48,6 +103,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DisplayManagerError::NotFound` variant were corrected (rustdoc warnings)
 
 ### Changed
+- **wlroots/Wayland and DRM/KMS backends of `df_displmgr` moved to
+  `crates/df_displmgr/wip/`** (excluded from the published package via
+  `exclude = ["/wip/"]`): both were written against *imagined*
+  `wayland-client` and `drm` crate APIs and had never been compiled on a
+  Linux host (66+ errors against the real APIs once the lockfile/bin
+  blockers were gone). `LinuxTopology` and `LinuxBackendVariant` now cover
+  the two working Linux backends (`KdeTopology`, `UdevTopology`); the
+  rewrite against the real APIs is tracked in `.clinerules/todo.md` and
+  belongs on a real Linux machine, not in a phone-proot
+- `LinuxBackendVariant::detect()` now delegates the KDE check to
+  `displmgr_kde::is_kscreen_available` (KDE_FULL_SESSION or
+  XDG_CURRENT_DESKTOP containing "KDE")
+- `LinuxDdcBackend` is documented and its EDID/ddcutil delegation is
+  part of the public API documentation
 - **Deprecated alias migration (26. September 2026)**
   - All internal code now uses the canonical `df_core::DisplayManagerError`; the
     deprecated aliases `DdcError`, `DisplayError`, `DisplayResult`,

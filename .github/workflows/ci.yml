@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
-    branches: [main]
+    branches: [master, main]
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,6 +18,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy,rustfmt
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libwayland-dev
       - name: Cache cargo registry
         uses: actions/cache@v4
         with:
@@ -45,6 +50,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.os }}
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libwayland-dev
       - name: Build (all targets)
         run: cargo build --workspace --all-targets
       - name: Test (workspace)
@@ -66,6 +76,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: msrv
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libwayland-dev
       - name: cargo +1.75.0 check
         run: cargo +1.75.0 check --workspace --all-targets
 
@@ -80,6 +95,11 @@ jobs:
           components: llvm-tools-preview
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdrm-dev libwayland-dev
       - name: Collect coverage
         run: cargo llvm-cov --workspace --all-targets --codecov --output-dir coverage
       - name: Upload coverage

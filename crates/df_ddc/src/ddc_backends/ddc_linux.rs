@@ -13,6 +13,13 @@
 //! All unsafe blocks are documented with safety comments explaining
 //! why the operation is sound in context.
 
+// SAFETY justification: this module talks to the Linux `i2c-dev` kernel
+// interface through `libc::ioctl`, for which no safe userspace
+// abstraction exists. The crate-level `#![deny(unsafe_code)]` is lifted
+// *for this module only*; every unsafe block below carries its own
+// safety comment explaining why the operation is sound in context.
+#![allow(unsafe_code)]
+
 use crate::ddc_trait::DdcControl;
 use crate::error::DisplayManagerError;
 use df_core::constants::{DDC_RETRY_ATTEMPTS, DDC_RETRY_BASE_DELAY_MS};
@@ -69,7 +76,18 @@ impl LinuxBackend {
     /// to open the device. Returns [`DisplayManagerError::BackendNotAvailable`] if
     /// the device does not exist. Returns
     /// [`DisplayManagerError::CommunicationFailed`] if the `I2C_SLAVE` ioctl fails.
-    fn open_device(&self) -> Result<File, DisplayManagerError> {
+    /// Opens the I²C device and sets the slave address for DDC/CI communication.
+    ///
+    /// `pub(crate)` so the crate's own `cfg(test)` retry tests can exercise
+    /// error paths on non-existent device paths without enlarging the public API.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DisplayManagerError::AccessDenied`] if the process lacks permission
+    /// to open the device. Returns [`DisplayManagerError::BackendNotAvailable`] if
+    /// the device does not exist. Returns
+    /// [`DisplayManagerError::CommunicationFailed`] if the `I2C_SLAVE` ioctl fails.
+    pub(crate) fn open_device(&self) -> Result<File, DisplayManagerError> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -140,7 +158,7 @@ impl DdcControl for LinuxBackend {
 
         for attempt in 0..Self::RETRY_ATTEMPTS {
             match self.open_device() {
-                Ok(file) => {
+                Ok(mut file) => {
                     let mut request = [Self::HOST_ADDRESS, 0x82, 0x01, code, 0x00];
                     request[4] = self.calculate_checksum(&request[..4]);
 

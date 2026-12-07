@@ -36,11 +36,14 @@ pub fn detect_drm_devices() -> Vec<(AdapterId, File)> {
 pub fn probe_drm_hardware(
     device: &File,
     adapter_id: &AdapterId,
-) -> DisplayManagerError<(
-    Vec<OutputState>,
-    HashMap<DisplayId, DrmResourceIds>,
-    DrmPropertyCache,
-)> {
+) -> Result<
+    (
+        Vec<OutputState>,
+        HashMap<DisplayId, DrmResourceIds>,
+        DrmPropertyCache,
+    ),
+    DisplayManagerError,
+> {
     let fd = device.as_raw_fd();
 
     // Acquire native resource handles from the Linux kernel via ioctl
@@ -139,11 +142,14 @@ pub fn probe_drm_hardware(
 
 /// Probes all available DRM devices and combines their outputs.
 /// This enables multi-GPU configurations to be handled correctly.
-pub fn probe_all_drm_devices() -> DisplayManagerError<(
-    Vec<(AdapterId, OutputState)>, // (adapter_id, output_state)
-    HashMap<DisplayId, (AdapterId, DrmResourceIds)>,
-    DrmPropertyCache,
-)> {
+pub fn probe_all_drm_devices() -> Result<
+    (
+        Vec<(AdapterId, OutputState)>, // (adapter_id, output_state)
+        HashMap<DisplayId, (AdapterId, DrmResourceIds)>,
+        DrmPropertyCache,
+    ),
+    DisplayManagerError,
+> {
     let mut all_outputs = Vec::new();
     let mut all_resource_maps = HashMap::new();
     let mut combined_property_cache = DrmPropertyCache::default();
@@ -173,11 +179,14 @@ pub fn probe_all_drm_devices() -> DisplayManagerError<(
 }
 
 /// Legacy function for single GPU compatibility.
-pub fn probe_single_drm_device() -> DisplayManagerError<(
-    Vec<OutputState>,
-    HashMap<DisplayId, DrmResourceIds>,
-    DrmPropertyCache,
-)> {
+pub fn probe_single_drm_device() -> Result<
+    (
+        Vec<OutputState>,
+        HashMap<DisplayId, DrmResourceIds>,
+        DrmPropertyCache,
+    ),
+    DisplayManagerError,
+> {
     let devices = detect_drm_devices();
 
     if let Some((adapter_id, device)) = devices.into_iter().next() {
