@@ -101,7 +101,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libdrm-dev libwayland-dev
       - name: Collect coverage
-        run: cargo llvm-cov --workspace --all-targets --codecov --output-dir coverage
+        # --output-dir cannot be combined with --codecov; use --output-path.
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --workspace --all-targets --codecov --output-path coverage/lcov.info
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:

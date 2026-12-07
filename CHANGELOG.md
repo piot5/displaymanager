@@ -83,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which also removed the MSRV-incompatible `quick-xml 0.41` from the
   graph. Verified locally with `cargo +1.75 check --workspace
   --all-targets`
+- CI lint job: `clippy::needless_late_init` (new in Clippy 1.100) in
+  `df_core::timing` — `vsync_end` is now computed once after the CVT
+  branches instead of late-initialized in both
+- CI coverage job: `cargo llvm-cov` rejects `--output-dir` together with
+  `--codecov`; switched to `--output-path coverage/lcov.info`
 - Missing `DisplayDevice` struct in `df_ddc::ddc_trait` causing compilation error
 - EDID parser: null-byte stripping for monitor descriptor strings (EDID null-padding)
 - EDID parser tests: corrected byte values for video interface digital/analog test cases

@@ -126,7 +126,6 @@ pub fn calculate_cvt(
     let mut hsync_start: i32;
     let hsync_end: i32;
     let vsync_start: i32;
-    let vsync_end: i32;
     let hperiod: i32;
 
     if !margins.reduced_blanking {
@@ -167,7 +166,6 @@ pub fn calculate_cvt(
         hsync_start += 8 - (hsync_start % 8);
 
         vsync_start = vdisplay_total + cv_t_min_v_porch;
-        vsync_end = vsync_start + vsync;
     } else {
         // Reduced blanking (CVT-RB)
         let cv_t_rb_min_vblank = 460;
@@ -190,8 +188,10 @@ pub fn calculate_cvt(
         hsync_end = hdisplay_total + cv_t_rb_h_blank / 2;
         hsync_start = hsync_end - cv_t_rb_h_sync;
         vsync_start = vdisplay_total + cv_t_rb_vfporch;
-        vsync_end = vsync_start + vsync;
     }
+
+    // Both CVT variants place the vsync end `vsync` lines after its start.
+    let vsync_end = vsync_start + vsync;
 
     let h_front_porch = (hsync_start - hdisplay_total) as u32;
     let h_sync_width = (hsync_end - hsync_start) as u32;
