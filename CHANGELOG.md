@@ -71,6 +71,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raced over the shared `edid_dump.txt` in the process CWD (parallel test
   execution). File-producing tests now run the binary in private scratch
   directories under the system temp dir
+- MSRV dependency resolution: `clap` was required as `^4.6.1`, but clap
+  4.6.x needs edition2024 (cargo >= 1.85), so the Rust 1.75 matrix jobs
+  failed while downloading `clap_derive`. The workspace now requires
+  `clap ~4.5` (MSRV 1.74) and `displaymanager_cli` inherits the workspace
+  dependency instead of pinning its own version. `Cargo.lock` was
+  regenerated with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback`
+  so every pinned crate supports Rust 1.75; the CLI's unused direct
+  `wayland-client`/`wayland-protocols`/`wayland-protocols-wlr`/`drm`
+  dependencies were dropped (leftovers of the removed wlr/DRM backends),
+  which also removed the MSRV-incompatible `quick-xml 0.41` from the
+  graph. Verified locally with `cargo +1.75 check --workspace
+  --all-targets`
 - Missing `DisplayDevice` struct in `df_ddc::ddc_trait` causing compilation error
 - EDID parser: null-byte stripping for monitor descriptor strings (EDID null-padding)
 - EDID parser tests: corrected byte values for video interface digital/analog test cases

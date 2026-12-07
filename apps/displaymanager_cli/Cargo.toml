@@ -16,7 +16,7 @@ exclude = ["/target/", "/Cargo.lock", "*.json", "*.bak", "*.tmp"]
 
 [dependencies]
 anyhow = { workspace = true }
-clap = { version = "4.6.1", features = ["derive"] }
+clap = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tokio = { workspace = true }
 env_logger = { version = "0.11" }
@@ -25,11 +25,8 @@ df_displmgr = { workspace = true }
 df_displmgr_info = { workspace = true }
 df_ddc = { workspace = true }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-wayland-client = { workspace = true }
-wayland-protocols = { workspace = true }
-wayland-protocols-wlr = { workspace = true }
-drm = { workspace = true }
+# Linux backends live in df_displmgr (KDE/udev); no direct wayland/drm
+# dependencies are needed here anymore.
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { workspace = true }
